@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+
+{% block title %}My projects · Project Management System{% endblock %}
+
+{% block content %}
+  <section class="hero-row">
+    <div>
+      <div class="eyebrow">
+        <span>My Projects</span>
+      </div>
+      <h1 class="hero-title">Project Workspace<span class="accent-dot">.</span></h1>
+      <p class="hero-subtitle">Manage tasks, track milestones, and switch between your active projects.</p>
+    </div>
+    <div class="controls-row">
+      <button type="button" class="btn btn-secondary" data-open-dialog="projectDialog">+ New project</button>
+      {% if active_project %}
+        <button type="button" class="btn btn-primary" data-open-dialog="taskDialog">+ New task</button>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- Project Switcher & Filters -->
+  <section class="card">
+    <div class="controls-row" style="justify-content: space-between;">
+      <div class="controls-row">
+        <label for="projectSelect" class="meta-label">Active project:</label>
+        <select id="projectSelect" class="select" onchange="window.location.href='/projects?project_id=' + this.value">
+          {% for p in projects %}
+            <option value="{{ p.id }}" {% if active_project and p.id == active_project.id %}selected{% endif %}>
+              {{ p.name }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="controls-row">
+        <input id="taskSearch" type="search" class="input" placeholder="Filter tasks..." aria-label="Filter tasks">
+        <select id="priorityFilter" class="select" aria-label="Filter by priority">
+          <option value="all">All Priorities</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+        <button type="button" id="btnBoardView" class="btn btn-secondary btn-sm">Board</button>
+        <button type="button" id="btnListView" class="btn btn-ghost btn-sm">List</button>
+      </div>
+    </div>
+
+    {% if active_project %}
+      <p class="hero-subtitle" style="margin-block-start: 0.75rem;">
+        {{ active_project.description }}
+      </p>
+    {% endif %}
+  </section>
+
+  {% if active_project %}
+    <!-- Kanban Board View -->
+    <section id="boardView" class="kanban-grid" aria-label="Task Kanban board">
+      {% set columns = [
+        ('todo', 'To Do'),
+        ('in_progress', 'In Progress'),
+        ('review', 'In Review'),
+        ('done', 'Done')
+      ] %}
+      {% for col_key, col_label in columns %}
+        <div class="kanban-col" data-status="{{ col_key }}">
+          <div class="kanban-col-header">
+            <span class="kanban-col-title">{{ col_label }}</span>
+            <span class="badge badge-{{ col_key }}">{{ tasks | selectattr('status', 'equalto', col_key) | list | length }}</span>
+          </div>
+
+          {% for t in tasks if t.status == col_key %}
+            <article class="task-card" data-task-id="{{ t.id }}" data-priority="{{ t.priority }}" data-title="{{ t.title | lower }}">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+                <span class="badge badge-{{ t.priority }}">{{ t.priority | capitalize }}</span>
+                {% if t.due_date %}
+                  <span class="date-label">Due {{ t.due_date }}</span>
+                {% endif %}
+              </div>
+              <h3 class="task-title">{{ t.title }}</h3>
+              {% if t.description %}
+                <p class="task-desc">{{ t.description }}</p>
+              {% endif %}
+              <div class="task-footer">
+                <select class="select" style="padding: 0.25rem 0.45rem; font-size: 0.76rem;" aria-label="Change task status" onchange="updateTaskStatus({{ t.id }}, this.value)">
+                  <option value="todo" {% if t.status == 'todo' %}selected{% endif %}>To Do</option>
+                  <option value="in_progress" {% if t.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+                  <option value="review" {% if t.status == 'review' %}selected{% endif %}>In Review</option>
+                  <option value="done" {% if t.status == 'done' %}selected{% endif %}>Done</option>
+                </select>
+                <button type="button" class="delete-action" onclick="deleteTask({{ t.id }})">Delete</button>
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </section>
+
+    <!-- List View -->
+    <section id="listView" class="card hidden" aria-label="Task list view">
+      <ul class="item-list">
+        {% for t in tasks %}
+          <li class="item-row task-row" data-task-id="{{ t.id }}" data-priority="{{ t.priority }}" data-title="{{ t.title | lower }}">
+            <div>
+              <strong>{{ t.title }}</strong>
+              {% if t.description %}
+                <div class="date-label">{{ t.description }}</div>
+              {% endif %}
+            </div>
+            <div class="controls-row">
+              <span class="badge badge-{{ t.priority }}">{{ t.priority | capitalize }}</span>
+              <select class="select" aria-label="Change status for {{ t.title }}" onchange="updateTaskStatus({{ t.id }}, this.value)">
+                <option value="todo" {% if t.status == 'todo' %}selected{% endif %}>To Do</option>
+                <option value="in_progress" {% if t.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+                <option value="review" {% if t.status == 'review' %}selected{% endif %}>In Review</option>
+                <option value="done" {% if t.status == 'done' %}selected{% endif %}>Done</option>
+              </select>
+              <button type="button" class="delete-action" onclick="deleteTask({{ t.id }})">Delete</button>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <!-- Milestones -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">Project Milestones</h2>
+      </div>
+      <ul class="item-list" style="margin-block-end: 1rem;">
+        {% for ms in milestones %}
+          <li class="milestone-item {% if ms.completed %}completed{% endif %}">
+            <input type="checkbox" {% if ms.completed %}checked{% endif %} aria-label="Toggle {{ ms.title }}" onchange="toggleMilestone({{ ms.id }}, this.checked)">
+            <span class="milestone-title" style="flex: 1; font-size: 0.88rem; font-weight: 500;">{{ ms.title }}</span>
+            <span class="date-label">{{ ms.target_date or 'No date' }}</span>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="deleteMilestone({{ ms.id }})">Remove</button>
+          </li>
+        {% endfor %}
+      </ul>
+
+      <form class="controls-row" onsubmit="createMilestone(event, {{ active_project.id }})">
+        <input type="text" name="title" class="input" placeholder="Add a new milestone..." required style="flex: 1; min-inline-size: 200px;">
+        <input type="date" name="target_date" class="input" aria-label="Target date">
+        <button type="submit" class="btn btn-secondary">Add Milestone</button>
+      </form>
+    </section>
+  {% endif %}
+
+  <!-- Native Modal: Create Task -->
+  {% if active_project %}
+  <dialog id="taskDialog" closedby="any" aria-labelledby="taskDialogTitle">
+    <div class="dialog-body">
+      <div class="dialog-header">
+        <h1 id="taskDialogTitle">New Workspace Task</h1>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-dialog="taskDialog" aria-label="Close">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="createTask(event, {{ active_project.id }})">
+        <div class="field">
+          <label for="taskTitle">Task Title</label>
+          <input id="taskTitle" name="title" type="text" class="input" required autofocus placeholder="e.g., Draft accessibility checklist">
+        </div>
+        <div class="field">
+          <label for="taskDesc">Description</label>
+          <textarea id="taskDesc" name="description" rows="2" class="textarea" placeholder="Optional details"></textarea>
+        </div>
+        <div class="two-col" style="gap: 0.75rem; grid-template-columns: 1fr 1fr;">
+          <div class="field">
+            <label for="taskPriority">Priority</label>
+            <select id="taskPriority" name="priority" class="select">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="taskStatus">Column</label>
+            <select id="taskStatus" name="status" class="select">
+              <option value="todo" selected>To Do</option>
+              <option value="in_progress">In Progress</option>
+              <option value="review">In Review</option>
+              <option value="done">Done</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="taskDue">Due Date</label>
+          <input id="taskDue" name="due_date" type="date" class="input">
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-close-dialog="taskDialog">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Task</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+  {% endif %}
+
+  <!-- Native Modal: Create Project -->
+  <dialog id="projectDialog" closedby="any" aria-labelledby="projectDialogTitle">
+    <div class="dialog-body">
+      <div class="dialog-header">
+        <h1 id="projectDialogTitle">Create New Project</h1>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-dialog="projectDialog" aria-label="Close">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="createProject(event)">
+        <div class="field">
+          <label for="projName">Project Title</label>
+          <input id="projName" name="name" type="text" class="input" required autofocus placeholder="e.g., SmartLab — Lab booking">
+        </div>
+        <div class="field">
+          <label for="projDesc">Short Summary</label>
+          <textarea id="projDesc" name="description" rows="2" class="textarea" required placeholder="Brief summary of goals"></textarea>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-close-dialog="projectDialog">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Project</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+{% endblock %}

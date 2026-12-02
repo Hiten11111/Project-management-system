@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+
+{% block title %}My supervisor · Project Management System{% endblock %}
+
+{% block content %}
+  <section class="hero-row">
+    <div>
+      <div class="eyebrow">
+        <span>My Supervisor</span>
+      </div>
+      <h1 class="hero-title">Supervisor &amp; Feedback<span class="accent-dot">.</span></h1>
+      <p class="hero-subtitle">Advisor profile, scheduled check-ins, and synopsis review notes.</p>
+    </div>
+    <div class="controls-row">
+      <button type="button" class="btn btn-secondary" data-open-dialog="editSupervisorDialog">Edit profile</button>
+      <button type="button" class="btn btn-primary" data-open-dialog="meetingDialog">+ Schedule meeting</button>
+    </div>
+  </section>
+
+  {% if supervisor %}
+  <section class="card">
+    <div class="supervisor-hero">
+      <div class="avatar-circle" aria-hidden="true">{{ sup_initials }}</div>
+      <div style="flex: 1; min-inline-size: 0;">
+        <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+          <h2 class="card-title" style="font-size: 1.2rem;">{{ supervisor.name }}</h2>
+          <span class="badge badge-{{ supervisor.status }}">{{ supervisor.status }}</span>
+        </div>
+        <div class="date-label">{{ supervisor.title }} · {{ supervisor.department }}</div>
+        <p style="margin: 0.6rem 0 0; font-size: 0.88rem; color: var(--text-muted);">{{ supervisor.bio }}</p>
+      </div>
+    </div>
+
+    <div class="meta-grid">
+      <div>
+        <div class="meta-label">Email</div>
+        <div class="meta-value"><a href="mailto:{{ supervisor.email }}">{{ supervisor.email }}</a></div>
+      </div>
+      <div>
+        <div class="meta-label">Office Location</div>
+        <div class="meta-value">{{ supervisor.office }}</div>
+      </div>
+      <div>
+        <div class="meta-label">Office Hours</div>
+        <div class="meta-value">{{ supervisor.office_hours }}</div>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  <div class="two-col">
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">Meetings &amp; Check-ins</h2>
+        <button type="button" class="btn btn-secondary btn-sm" data-open-dialog="meetingDialog">+ New</button>
+      </div>
+      {% if meetings %}
+        <ul class="item-list">
+          {% for m in meetings %}
+            <li class="item-row">
+              <div style="min-inline-size: 0; flex: 1;">
+                <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                  <strong>{{ m.title }}</strong>
+                  <span class="badge badge-{{ m.status }}">{{ m.status | capitalize }}</span>
+                </div>
+                <div class="date-label">{{ m.meeting_date }} at {{ m.meeting_time }} · {{ m.location }}</div>
+                {% if m.notes %}
+                  <p style="margin: 0.35rem 0 0; font-size: 0.83rem; color: var(--text-muted);">{{ m.notes }}</p>
+                {% endif %}
+                <div class="controls-row" style="margin-block-start: 0.55rem;">
+                  {% if m.status == 'scheduled' %}
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="updateMeetingStatus({{ m.id }}, 'completed')">Mark Completed</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="updateMeetingStatus({{ m.id }}, 'cancelled')">Cancel</button>
+                  {% endif %}
+                  <button type="button" class="delete-action" onclick="deleteMeeting({{ m.id }})">Remove</button>
+                </div>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="date-label">No meetings scheduled yet.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">Feedback &amp; Messages</h2>
+      </div>
+
+      <form class="form-grid" style="margin-block-end: 1.15rem;" onsubmit="sendMessage(event)">
+        <div class="field">
+          <label for="msgSubject">Subject</label>
+          <input id="msgSubject" name="subject" type="text" class="input" required placeholder="e.g., Updated CampusConnect synopsis">
+        </div>
+        <div class="field">
+          <label for="msgBody">Message</label>
+          <textarea id="msgBody" name="body" rows="2" class="textarea" required placeholder="Share updates or questions with your supervisor..."></textarea>
+        </div>
+        <div style="display: flex; justify-content: flex-end;">
+          <button type="submit" class="btn btn-primary">Send Update</button>
+        </div>
+      </form>
+
+      <ul class="item-list">
+        {% for msg in messages %}
+          <li class="item-row">
+            <div style="min-inline-size: 0; flex: 1;">
+              <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                <strong>{{ msg.subject }}</strong>
+                <span class="badge {% if msg.sender == 'supervisor' %}badge-in_progress{% else %}badge-low{% endif %}">
+                  {{ 'Supervisor' if msg.sender == 'supervisor' else 'You' }}
+                </span>
+                {% if msg.sender == 'supervisor' and not msg.is_read %}
+                  <span class="badge badge-high">Unread</span>
+                {% endif %}
+              </div>
+              <p style="margin: 0.35rem 0 0; font-size: 0.84rem; color: var(--text-muted);">{{ msg.body }}</p>
+              <div class="controls-row" style="margin-block-start: 0.45rem;">
+                <span class="date-label">{{ msg.created_at }}</span>
+                {% if msg.sender == 'supervisor' and not msg.is_read %}
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="markMessageRead({{ msg.id }})">Mark as Read</button>
+                {% endif %}
+              </div>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+
+  <dialog id="meetingDialog" closedby="any" aria-labelledby="meetingDialogTitle">
+    <div class="dialog-body">
+      <div class="dialog-header">
+        <h1 id="meetingDialogTitle">Schedule Supervisor Meeting</h1>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-dialog="meetingDialog" aria-label="Close">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="createMeeting(event)">
+        <div class="field">
+          <label for="meetTitle">Agenda / Title</label>
+          <input id="meetTitle" name="title" type="text" class="input" required autofocus placeholder="e.g., Synopsis Review">
+        </div>
+        <div class="two-col" style="gap: 0.75rem; grid-template-columns: 1fr 1fr;">
+          <div class="field">
+            <label for="meetDate">Date</label>
+            <input id="meetDate" name="meeting_date" type="date" class="input" required>
+          </div>
+          <div class="field">
+            <label for="meetTime">Time</label>
+            <input id="meetTime" name="meeting_time" type="time" class="input" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="meetLocation">Location / Link</label>
+          <input id="meetLocation" name="location" type="text" class="input" placeholder="Block B, Room 314 or Zoom">
+        </div>
+        <div class="field">
+          <label for="meetNotes">Notes</label>
+          <textarea id="meetNotes" name="notes" rows="2" class="textarea" placeholder="Topics to discuss"></textarea>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-close-dialog="meetingDialog">Cancel</button>
+          <button type="submit" class="btn btn-primary">Schedule</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  {% if supervisor %}
+  <dialog id="editSupervisorDialog" closedby="any" aria-labelledby="editSupTitle">
+    <div class="dialog-body">
+      <div class="dialog-header">
+        <h1 id="editSupTitle">Edit Supervisor Details</h1>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-dialog="editSupervisorDialog" aria-label="Close">✕</button>
+      </div>
+      <form class="form-grid" onsubmit="updateSupervisor(event)">
+        <div class="field">
+          <label for="supName">Name</label>
+          <input id="supName" name="name" type="text" class="input" required autofocus value="{{ supervisor.name }}">
+        </div>
+        <div class="field">
+          <label for="supTitle">Title</label>
+          <input id="supTitle" name="title" type="text" class="input" required value="{{ supervisor.title }}">
+        </div>
+        <div class="field">
+          <label for="supDept">Department</label>
+          <input id="supDept" name="department" type="text" class="input" required value="{{ supervisor.department }}">
+        </div>
+        <div class="two-col" style="gap: 0.75rem; grid-template-columns: 1fr 1fr;">
+          <div class="field">
+            <label for="supEmail">Email</label>
+            <input id="supEmail" name="email" type="email" class="input" required value="{{ supervisor.email }}">
+          </div>
+          <div class="field">
+            <label for="supStatus">Availability</label>
+            <select id="supStatus" name="status" class="select">
+              <option value="Available" {% if supervisor.status == 'Available' %}selected{% endif %}>Available</option>
+              <option value="Away" {% if supervisor.status == 'Away' %}selected{% endif %}>Away</option>
+            </select>
+          </div>
+        </div>
+        <div class="two-col" style="gap: 0.75rem; grid-template-columns: 1fr 1fr;">
+          <div class="field">
+            <label for="supOffice">Office</label>
+            <input id="supOffice" name="office" type="text" class="input" required value="{{ supervisor.office }}">
+          </div>
+          <div class="field">
+            <label for="supHours">Office Hours</label>
+            <input id="supHours" name="office_hours" type="text" class="input" required value="{{ supervisor.office_hours }}">
+          </div>
+        </div>
+        <div class="field">
+          <label for="supBio">Bio / Research Focus</label>
+          <textarea id="supBio" name="bio" rows="2" class="textarea">{{ supervisor.bio }}</textarea>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-close-dialog="editSupervisorDialog">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+  {% endif %}
+{% endblock %}
