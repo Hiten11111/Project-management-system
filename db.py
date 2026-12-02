@@ -8,7 +8,11 @@ DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "work
 
 def get_db_path() -> str:
     """Return the configured SQLite database path."""
-    return os.environ.get("WORKSPACE_DB_PATH", DEFAULT_DB_PATH)
+    if os.environ.get("WORKSPACE_DB_PATH"):
+        return os.environ["WORKSPACE_DB_PATH"]
+    if os.environ.get("VERCEL"):
+        return "/tmp/workspace.db"
+    return DEFAULT_DB_PATH
 
 
 @contextmanager
